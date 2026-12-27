@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ROSE.ASCII // 3D ROTATION</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at 50% 42%, #1a060e 0%, #0d0206 48%, #040102 100%);
+            color: #f8fafc;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Subtle vignette overlay */
+        .vignette {
+            background: radial-gradient(circle at 50% 42%, transparent 25%, rgba(4, 1, 2, 0.72) 100%);
+        }
+
+        /* Sleek glass HUD panels */
+        .hud-bar {
+            background: rgba(14, 5, 9, 0.62);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 180, 195, 0.12);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+        }
+
+        .code-window {
+            background: rgba(11, 8, 12, 0.84);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 190, 205, 0.14);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), 0 0 30px rgba(225, 29, 72, 0.08);
+        }
+
+        .hud-chip {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            transition: all 0.2s ease;
+        }
+
+        .hud-chip:hover {
+            background: rgba(244, 63, 94, 0.16);
+            border-color: rgba(251, 113, 133, 0.45);
+            color: #fff;
+        }
+
+        #roseCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            position: relative;
+            z-index: 2;
+        }
+
+        #roseCanvas:active {
+            cursor: grabbing;
+        }
+
+        #emberCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Custom sleek range slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255, 255, 255, 0.14);
+            height: 3px;
+            border-radius: 999px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #fda4af;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(244, 63, 94, 0.85);
+            transition: transform 0.15s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.25);
+        }
+
+        /* Syntax highlighting colors matching dark macOS editor */
+        .tok-kw { color: #f472b6; }     /* def, return */
+        .tok-fn { color: #fb7185; }     /* bloom_rose, shade */
+        .tok-num { color: #fbbf24; }    /* numbers */
+        .tok-op { color: #94a3b8; }     /* punctuation & operators */
+        .tok-var { color: #e2e8f0; }    /* variables */
+        .tok-call { color: #38bdf8; }   /* math.sin, mix, ease */
+        .tok-ln { color: rgba(148, 163, 184, 0.35); }
+    </style>
+</head>
+<body class="relative overflow-hidden">
+
+    <!-- Soft background bloom aura behind the rose -->
+    <div id="ambientAura" class="pointer-events-none fixed inset-0 z-0 transition-all duration-700"
+         style="background: radial-gradient(circle at 50% 38%, rgba(225, 29, 72, 0.28) 0%, rgba(136, 19, 55, 0.11) 36%, transparent 66%);">
+    </div>
+
+    <!-- Subtle vignette -->
+    <div class="vignette pointer-events-none fixed inset-0 z-[1]"></div>
+
+    <!-- Floating glowing ASCII embers canvas -->
+    <canvas id="emberCanvas"></canvas>
+
+    <!-- Main 3D ASCII Rose Canvas -->
+    <canvas id="roseCanvas"></canvas>
+
+    <!-- Top Minimal HUD Header -->
+    <header class="fixed top-3 left-3 right-3 sm:top-4 sm:left-5 sm:right-5 z-30 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pointer-events-none">
+        <!-- Brand / Title -->
+        <div class="hud-bar pointer-events-auto inline-flex items-center gap-3 px-3.5 py-2 rounded-2xl w-fit">
+            <div class="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-400/25 flex items-center justify-center shrink-0">
+                <!-- Minimal glowing rose SVG icon -->
+                <svg class="w-5 h-5 text-rose-400 drop-shadow-[0_0_8px_rgba(244,63,94,0.85)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 10.5c1.5 0 2.5-1 2.5-2.3 0-1.6-1.4-2.7-3-2.7-2.2 0-3.8 1.8-3.8 4 0 3 2.5 5 5.3 5 3.4 0 6-2.6 6-6 0-3.9-3.2-6.5-7-6.5-4.4 0-8 3.3-8 7.8 0 4.8 3.6 8.2 8 8.2"/>
+                    <path d="M12 18v4"/>
+                    <path d="M12 20c-1.8 0-3.2-1-4-2.2"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="mono text-xs sm:text-sm font-semibold tracking-[0.14em] text-rose-50 flex items-center gap-2">
+                    ROSE.ASCII <span class="text-rose-400/60">//</span> 3D ROTATION
+                </h1>
+                <p class="mono text-[10px] text-rose-200/50 tracking-wider mt-0.5">
+                    DRAG TO ROTATE • SCROLL TO ZOOM
+                </p>
+            </div>
+        </div>
+
+        <!-- Compact Controls Strip -->
+        <div class="hud-bar pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 px-2.5 py-2 rounded-2xl w-fit max-w-full">
+            <button id="speedBtn" class="hud-chip mono text-[10px] sm:text-[11px] px-2.5 py-1.5 rounded-lg text-rose-100/90 cursor-pointer whitespace-nowrap">
+                ШВИДКІСТЬ: <span id="speedVal" class="text-rose-300 font-semibold">1.0x</span>
+            </button>
+
+            <button id="modeBtn" class="hud-chip mono text-[10px] sm:text-[11px] px-2.5 py-1.5 rounded-lg text-rose-100/90 cursor-pointer whitespace-nowrap">
+                ОБЕРТАННЯ: <span id="modeVal" class="text-rose-300 font-semibold">АВТО</span>
+            </button>
+
+            <button id="charsetBtn" class="hud-chip mono text-[10px] sm:text-[11px] px-2.5 py-1.5 rounded-lg text-rose-100/90 cursor-pointer whitespace-nowrap">
+                СИМВОЛИ: <span id="charsetVal" class="text-rose-300 font-semibold">ASCII</span>
+            </button>
+
+            <button id="themeBtn" class="hud-chip mono text-[10px] sm:text-[11px] px-2.5 py-1.5 rounded-lg text-rose-100/90 cursor-pointer whitespace-nowrap">
+                ПАЛІТРА: <span id="themeVal" class="text-rose-300 font-semibold">БОРДОВА</span>
+            </button>
+
+            <div class="hidden sm:flex items-center gap-2 px-2 py-1 rounded-lg bg-white/[0.03] border border-white/[0.07]">
+                <span class="mono text-[10px] text-rose-200/60">РОЗКВІТ</span>
+                <input id="bloomSlider" type="range" min="0" max="1" step="0.01" value="0.94" class="w-16">
+            </div>
+
+            <button id="replayBtn" title="Відтворити анімацію розквітання" class="hud-chip mono text-[10px] sm:text-[11px] px-2.5 py-1.5 rounded-lg text-amber-200 border-amber-400/20 hover:border-amber-300/60 hover:bg-amber-500/15 cursor-pointer whitespace-nowrap">
+                ↻ Розквітнути
+            </button>
+        </div>
+    </header>
+
+    <!-- Bottom Floating macOS-Style Code Editor Panel -->
+    <div id="codePanelWrapper" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[92vw] max-w-[600px] transition-all duration-300">
+        <div class="code-window rounded-2xl overflow-hidden">
+            <!-- Window Title Bar -->
+            <div class="flex items-center justify-between px-3 py-2 border-b border-white/[0.07] bg-white/[0.02]">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#ff5f56] shadow-[0_0_6px_rgba(255,95,86,0.5)]"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#ffbd2e] shadow-[0_0_6px_rgba(255,189,46,0.5)]"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#27c93f] shadow-[0_0_6px_rgba(39,201,63,0.5)]"></span>
+                    <span class="mono text-[11px] text-slate-300/80 ml-2 tracking-wide">bloom.py — main()</span>
+                </div>
+                <button id="closeCodeBtn" title="Згорнути вікно коду" class="text-slate-400 hover:text-white transition-colors p-0.5 rounded cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <!-- Code Body -->
+            <div class="px-3 py-2.5 sm:px-4 sm:py-3 overflow-x-auto">
+                <pre class="mono text-[10px] sm:text-[11px] leading-[1.55] m-0"><code><span class="tok-ln"> 7  </span><span class="tok-kw">def</span> <span class="tok-fn">bloom_rose</span><span class="tok-op">(</span><span class="tok-var">t</span><span class="tok-op">,</span> <span class="tok-var">layer</span><span class="tok-op">):</span>
+<span class="tok-ln"> 8  </span>    <span class="tok-var">phi</span> <span class="tok-op">=</span> <span class="tok-num">2</span> <span class="tok-op">*</span> <span class="tok-var">math</span><span class="tok-op">.</span><span class="tok-var">pi</span> <span class="tok-op">*</span> <span class="tok-var">i</span> <span class="tok-op">/</span> <span class="tok-var">k</span> <span class="tok-op">+</span> <span class="tok-var">layer</span> <span class="tok-op">*</span> <span class="tok-num">0.61</span>
+<span class="tok-ln"> 9  </span>    <span class="tok-var">tilt</span> <span class="tok-op">=</span> <span class="tok-call">mix</span><span class="tok-op">(</span><span class="tok-num">0.08</span><span class="tok-op">,</span> <span class="tok-num">0.32</span> <span class="tok-op">+</span> <span class="tok-var">layer</span> <span class="tok-op">*</span> <span class="tok-num">0.22</span><span class="tok-op">,</span> <span class="tok-call">ease</span><span class="tok-op">(</span><span class="tok-var">bloom</span><span class="tok-op">))</span>
+<span class="tok-ln">10  </span>    <span class="tok-var">a</span> <span class="tok-op">=</span> <span class="tok-var">tilt</span> <span class="tok-op">+</span> <span class="tok-call">curl</span><span class="tok-op">(</span><span class="tok-var">layer</span><span class="tok-op">,</span> <span class="tok-var">bloom</span><span class="tok-op">)</span> <span class="tok-op">*</span> <span class="tok-var">u</span> <span class="tok-op">*</span> <span class="tok-var">u</span>
+<span class="tok-ln">11  </span>    <span class="tok-var">width</span> <span class="tok-op">=</span> <span class="tok-var">length</span> <span class="tok-op">*</span> <span class="tok-call">math.sin</span><span class="tok-op">(</span><span class="tok-var">math</span><span class="tok-op">.</span><span class="tok-var">pi</span> <span class="tok-op">*</span> <span class="tok-var">u</span><span class="tok-op">)</span> <span class="tok-op">**</span> <span class="tok-num">0.72</span>
+<span class="tok-ln">12  </span>    <span class="tok-kw">return</span> <span class="tok-call">rotate</span><span class="tok-op">(</span><span class="tok-var">phi</span><span class="tok-op">,</span> <span class="tok-call">along</span><span class="tok-op">(</span><span class="tok-var">u</span> <span class="tok-op">*</span> <span class="tok-var">length</span><span class="tok-op">,</span> <span class="tok-var">a</span><span class="tok-op">),</span> <span class="tok-var">v</span> <span class="tok-op">*</span> <span class="tok-var">width</span><span class="tok-op">)</span></code></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating button to restore code panel when hidden -->
+    <button id="showCodeBtn" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-30 hud-bar mono text-xs px-4 py-2 rounded-full text-rose-200 hover:text-white hover:border-rose-400/50 transition-all cursor-pointer flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+        Показати bloom.py
+    </button>
+
+    <script>
+        (function() {
+            const roseCanvas = document.getElementById('roseCanvas');
+            const ctx = roseCanvas.getContext('2d');
+            const emberCanvas = document.getElementById('emberCanvas');
+            const eCtx = emberCanvas.getContext('2d');
+            const ambientAura = document.getElementById('ambientAura');
+
+            // Набори символів для рендерингу
+            const CHARSETS = [
+                { label: 'ASCII',   chars: ' .:-=+*#%@' },
+                { label: 'МАТРИЦЯ', chars: ' 01018#W@' },
+                { label: 'ТОЧКИ',   chars: ' ·.:;+*●@' }
+            ];
+
+            // Кольорові палітри з чітким контрастом країв та золотаво-бурштиновою серцевиною
+            const THEMES = [
+                {
+                    label: 'БОРДОВА',
+                    aura: 'radial-gradient(circle at 50% 38%, rgba(225, 29, 72, 0.28) 0%, rgba(136, 19, 55, 0.11) 36%, transparent 66%)',
+                    bg: 'radial-gradient(circle at 50% 38%, #1d050f 0%, #0d0206 48%, #040102 100%)',
+                    emberColor: (a) => `rgba(251, 113, 133, ${a})`,
+                    shadow: 'rgba(244, 63, 94, 0.55)',
+                    petal: (l, rim) => {
+                        const r = Math.min(255, Math.round(90 + l * 155 + rim * 65));
+                        const g = Math.min(255, Math.round(6 + l * 58 + Math.pow(l, 2.1) * 145 + rim * 95));
+                        const b = Math.min(255, Math.round(26 + l * 72 + Math.pow(l, 2.3) * 135 + rim * 85));
+                        return `rgb(${r},${g},${b})`;
+                    },
+                    core: (l) => `rgb(255, ${Math.round(180 + l * 65)}, ${Math.round(45 + l * 95)})`
+                },
+                {
+                    label: 'НЕОН',
+                    aura: 'radial-gradient(circle at 50% 38%, rgba(236, 72, 153, 0.28) 0%, rgba(147, 51, 234, 0.12) 38%, transparent 68%)',
+                    bg: 'radial-gradient(circle at 50% 38%, #19051f 0%, #0b0210 48%, #030106 100%)',
+                    emberColor: (a) => `rgba(244, 114, 182, ${a})`,
+                    shadow: 'rgba(232, 121, 249, 0.65)',
+                    petal: (l, rim) => {
+                        const r = Math.min(255, Math.round(115 + l * 140 + rim * 55));
+                        const g = Math.min(255, Math.round(18 + l * 95 + Math.pow(l, 2.0) * 110 + rim * 85));
+                        const b = Math.min(255, Math.round(125 + l * 130 + rim * 45));
+                        return `rgb(${r},${g},${b})`;
+                    },
+                    core: (l) => `rgb(255, ${Math.round(205 + l * 45)}, ${Math.round(120 + l * 110)})`
+                },
+                {
+                    label: 'ЗОЛОТА',
+                    aura: 'radial-gradient(circle at 50% 38%, rgba(245, 158, 11, 0.26) 0%, rgba(146, 64, 14, 0.10) 38%, transparent 68%)',
+                    bg: 'radial-gradient(circle at 50% 38%, #1a0d03 0%, #0c0601 48%, #030201 100%)',
+                    emberColor: (a) => `rgba(253, 224, 71, ${a})`,
+                    shadow: 'rgba(251, 191, 36, 0.55)',
+                    petal: (l, rim) => {
+                        const r = Math.min(255, Math.round(125 + l * 130 + rim * 45));
+                        const g = Math.min(255, Math.round(60 + l * 145 + rim * 70));
+                        const b = Math.min(255, Math.round(10 + l * 65 + Math.pow(l, 2.1) * 145 + rim * 40));
+                        return `rgb(${r},${g},${b})`;
+                    },
+                    core: (l) => `rgb(255, ${Math.round(230 + l * 25)}, ${Math.round(140 + l * 105)})`
+                }
+            ];
+
+            // State
+            const SPEEDS = [1.0, 0.5, 2.0];
+            let speedIdx = 0;
+            let autoRotate = true;
+            let charsetIdx = 0;
+            let themeIdx = 0;
+
+            let bloom = 0.0;
+            let isBlooming = true;
+            let targetBloom = 0.94;
+
+            let rotY = 0.35;
+            let rotX = -0.32; // Tilted toward viewer so the layered spiral is front and center
+            let zoom = 1.0;
+
+            let isDragging = false;
+            let lastX = 0;
+            let lastY = 0;
+
+            // Grid dimensions
+            let cols = 100;
+            let rows = 50;
+            let cellW = 7;
+            let cellH = 10;
+            let fontSize = 10;
+            let isCodePanelOpen = true;
+
+            // Math helpers matching bloom.py
+            function mix(a, b, t) {
+                return a + (b - a) * t;
+            }
+            function ease(t) {
+                return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+            }
+            function curl(layer, b) {
+                return mix(0.15, 0.85 + layer * 0.12, ease(b));
+            }
+
+            // Floating ASCII embers in background
+            const EMBERS = [];
+            const EMBER_CHARS = ['@', '#', '*', '+', '.', 'A', 'B', '0', '1', 'f', 'd'];
+            function initEmbers() {
+                EMBERS.length = 0;
+                const count = Math.min(48, Math.floor((window.innerWidth * window.innerHeight) / 18000));
+                for (let i = 0; i < count; i++) {
+                    EMBERS.push({
+                        x: Math.random() * window.innerWidth,
+                        y: Math.random() * window.innerHeight,
+                        vx: (Math.random() - 0.5) * 14,
+                        vy: -10 - Math.random() * 20,
+                        alpha: 0.15 + Math.random() * 0.45,
+                        size: 9 + Math.random() * 6,
+                        ch: EMBER_CHARS[Math.floor(Math.random() * EMBER_CHARS.length)],
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            // Generate 3D points dynamically for the current bloom level
+            function buildRosePoints(b) {
+                const pts = [];
+                const eB = ease(b);
+
+                // 6 concentric petal layers forming a lush, realistic rose
+                const layers = [
+                    { k: 5,  len: 0.55, uSteps: 16, vSteps: 18 },
+                    { k: 6,  len: 0.78, uSteps: 18, vSteps: 20 },
+                    { k: 7,  len: 1.02, uSteps: 20, vSteps: 22 },
+                    { k: 8,  len: 1.26, uSteps: 22, vSteps: 24 },
+                    { k: 9,  len: 1.50, uSteps: 22, vSteps: 24 },
+                    { k: 10, len: 1.72, uSteps: 20, vSteps: 22 }
+                ];
+
+                // Golden glowing core stamens in center
+                for (let i = 0; i < 45; i++) {
+                    const a = (i / 45) * Math.PI * 2 * 3;
+                    const r = 0.04 + (i / 45) * 0.14;
+                    pts.push({
+                        x: Math.cos(a) * r,
+                        y: -0.18 + Math.sin(i * 1.7) * 0.05,
+                        z: Math.sin(a) * r,
+                        nx: 0, ny: -1, nz: 0.2,
+                        isCore: true,
+                        rim: 1
+                    });
+                }
+
+                for (let layer = 0; layer < layers.length; layer++) {
+                    const cfg = layers[layer];
+                    const length = cfg.len * (0.72 + 0.28 * eB);
+                    const cVal = curl(layer, b);
+                    const tilt = mix(0.08, 0.28 + layer * 0.20, eB);
+
+                    for (let i = 0; i < cfg.k; i++) {
+                        // Трохи зміщений золотий кут для більш живого спірального візерунку пелюсток
+                        const phi = (2 * Math.PI * i) / cfg.k + layer * 0.61;
+                        const cosPhi = Math.cos(phi);
+                        const sinPhi = Math.sin(phi);
+
+                        for (let ui = 0; ui <= cfg.uSteps; ui++) {
+                            const u = ui / cfg.uSteps;
+                            // bloom.py: a = tilt + curl(layer, bloom) * u * u
+                            const a = tilt + cVal * u * u;
+                            // bloom.py: width = length * math.sin(math.pi * u) ** 0.75
+                            const width = length * Math.pow(Math.sin(Math.PI * u), 0.75) * 0.52;
+
+                            // Distance along petal arc
+                            const rAlong = u * length * Math.sin(a) + 0.06 + layer * 0.04;
+                            const yAlong = -u * length * Math.cos(a) * 0.75 + layer * 0.08;
+
+                            for (let vi = 0; vi <= cfg.vSteps; vi++) {
+                                const v = (vi / cfg.vSteps) * 2 - 1; // -1..1 across petal width
+
+                                // Natural petal cupping curvature
+                                const cup = v * v * (0.18 + 0.14 * u);
+                                const localX = rAlong - cup * 0.35;
+                                const localZ = v * width;
+                                const localY = yAlong - cup * 0.25;
+
+                                // Rotate petal around Y by phi
+                                const wx = localX * cosPhi - localZ * sinPhi;
+                                const wz = localX * sinPhi + localZ * cosPhi;
+                                const wy = localY;
+
+                                // Surface normal oriented outward/upward for shading
+                                let lnx = Math.cos(a) * 0.7 - cup * 0.5;
+                                let lny = -Math.sin(a) * 0.85;
+                                let lnz = v * 0.65;
+                                const nLen = Math.hypot(lnx, lny, lnz) || 1;
+                                lnx /= nLen; lny /= nLen; lnz /= nLen;
+
+                                const nx = lnx * cosPhi - lnz * sinPhi;
+                                const nz = lnx * sinPhi + lnz * cosPhi;
+                                const ny = lny;
+
+                                // Яскравіше підсвічування країв (rim) пелюсток для чіткого контуру
+                                const rim = Math.max(
+                                    Math.pow(u, 2.8) * 0.95,
+                                    Math.pow(Math.abs(v), 2.7) * 0.68
+                                );
+
+                                pts.push({
+                                    x: wx, y: wy, z: wz,
+                                    nx, ny, nz,
+                                    isCore: false,
+                                    rim
+                                });
+                            }
+                        }
+                    }
+                }
+                return pts;
+            }
+
+            let rosePoints = buildRosePoints(targetBloom);
+            let lastBuiltBloom = targetBloom;
+
+            function resize() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+
+                roseCanvas.width = w * dpr;
+                roseCanvas.height = h * dpr;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                emberCanvas.width = w * dpr;
+                emberCanvas.height = h * dpr;
+                eCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // Dense, crisp ASCII grid for realistic petal look
+                fontSize = Math.max(7, Math.min(11, Math.floor(Math.min(w, h) / 72)));
+                cellW = fontSize * 0.62;
+                cellH = fontSize * 0.96;
+                cols = Math.floor(w / cellW);
+                rows = Math.floor(h / cellH);
+
+                ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                initEmbers();
+            }
+
+            // Light direction matching bloom.py: light=(-0.45, -0.70, 0.55)
+            const lightLen = Math.hypot(-0.45, -0.70, 0.55);
+            const lx = -0.45 / lightLen;
+            const ly = -0.70 / lightLen;
+            const lz = 0.55 / lightLen;
+
+            let lastTime = performance.now();
+
+            function render(now) {
+                const dt = Math.min((now - lastTime) / 1000, 0.05);
+                lastTime = now;
+
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                const theme = THEMES[themeIdx];
+                const charset = CHARSETS[charsetIdx].chars;
+                const charLen = charset.length;
+
+                // Smooth bloom animation
+                if (isBlooming) {
+                    bloom += dt * 0.42;
+                    if (bloom >= targetBloom) {
+                        bloom = targetBloom;
+                        isBlooming = false;
+                    }
+                    document.getElementById('bloomSlider').value = bloom.toFixed(2);
+                }
+
+                if (Math.abs(bloom - lastBuiltBloom) > 0.008) {
+                    rosePoints = buildRosePoints(bloom);
+                    lastBuiltBloom = bloom;
+                }
+
+                // Auto rotation
+                if (autoRotate && !isDragging) {
+                    rotY += SPEEDS[speedIdx] * 0.55 * dt;
+                }
+
+                // 1. Render floating ASCII embers
+                eCtx.clearRect(0, 0, w, h);
+                eCtx.textAlign = 'center';
+                eCtx.textBaseline = 'middle';
+                for (let i = 0; i < EMBERS.length; i++) {
+                    const e = EMBERS[i];
+                    e.x += e.vx * dt;
+                    e.y += e.vy * dt;
+                    e.phase += dt * 2;
+                    if (e.y < -20) {
+                        e.y = h + 20;
+                        e.x = Math.random() * w;
+                    }
+                    if (e.x < -20) e.x = w + 20;
+                    if (e.x > w + 20) e.x = -20;
+
+                    const flicker = 0.65 + 0.35 * Math.sin(e.phase);
+                    eCtx.font = `500 ${e.size}px "JetBrains Mono", monospace`;
+                    eCtx.fillStyle = theme.emberColor(e.alpha * flicker);
+                    eCtx.fillText(e.ch, e.x, e.y);
+                }
+
+                // 2. Render 3D ASCII Rose with Z-Buffer
+                ctx.clearRect(0, 0, w, h);
+
+                const bufSize = cols * rows;
+                const zBuf = new Float32Array(bufSize);
+                const charBuf = new Array(bufSize);
+                const lumBuf = new Float32Array(bufSize);
+                const rimBuf = new Float32Array(bufSize);
+                const coreBuf = new Uint8Array(bufSize);
+                zBuf.fill(-1e9);
+
+                const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+                const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+                // Піднімаємо троянду вище, коли відкрито вікно коду, щоб воно не перекривало квітку
+                const centerYOffset = isCodePanelOpen ? -rows * 0.14 : 0;
+                const baseScale = Math.min(w, h) * (isCodePanelOpen ? 0.31 : 0.43) * zoom;
+                const camDist = 4.6;
+
+                for (let i = 0; i < rosePoints.length; i++) {
+                    const p = rosePoints[i];
+
+                    // Rotate around Y
+                    const x1 = p.x * cosY + p.z * sinY;
+                    const z1 = -p.x * sinY + p.z * cosY;
+                    const y1 = p.y;
+
+                    // Rotate around X
+                    const y2 = y1 * cosX - z1 * sinX;
+                    const z2 = y1 * sinX + z1 * cosX;
+
+                    const zFinal = z2 + camDist;
+                    if (zFinal <= 0.2) continue;
+
+                    const ooz = 1 / zFinal;
+                    const sx = Math.floor(cols / 2 + (x1 * ooz * baseScale * 1.48) / cellW);
+                    const sy = Math.floor(rows / 2 + centerYOffset + (y2 * ooz * baseScale * 1.48) / cellH);
+
+                    if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
+
+                    const idx = sy * cols + sx;
+                    if (ooz > zBuf[idx]) {
+                        zBuf[idx] = ooz;
+
+                        // Rotate normal
+                        const nx1 = p.nx * cosY + p.nz * sinY;
+                        const nz1 = -p.nx * sinY + p.nz * cosY;
+                        const ny2 = p.ny * cosX - nz1 * sinX;
+                        const nz2 = p.ny * sinX + nz1 * cosX;
+
+                        // Directional diffuse shading
+                        let diffuse = nx1 * lx + ny2 * ly + nz2 * lz;
+                        diffuse = Math.max(0.0, diffuse);
+
+                        // Combine ambient, diffuse and rim highlight
+                        const lum = Math.min(1.0, 0.16 + diffuse * 0.68 + p.rim * 0.34);
+                        const ci = Math.min(charLen - 1, Math.floor(lum * charLen));
+
+                        charBuf[idx] = p.isCore ? '*' : charset[ci];
+                        lumBuf[idx] = lum;
+                        rimBuf[idx] = p.rim;
+                        coreBuf[idx] = p.isCore ? 1 : 0;
+                    }
+                }
+
+                // Glowing pass
+                ctx.shadowColor = theme.shadow;
+                ctx.shadowBlur = 7;
+
+                for (let y = 0; y < rows; y++) {
+                    const py = y * cellH + cellH / 2;
+                    const rOff = y * cols;
+                    for (let x = 0; x < cols; x++) {
+                        const idx = rOff + x;
+                        const ch = charBuf[idx];
+                        if (!ch) continue;
+
+                        if (coreBuf[idx]) {
+                            ctx.shadowColor = 'rgba(251, 191, 36, 0.9)';
+                            ctx.shadowBlur = 12;
+                            ctx.fillStyle = theme.core(lumBuf[idx]);
+                        } else {
+                            ctx.shadowColor = theme.shadow;
+                            ctx.shadowBlur = rimBuf[idx] > 0.5 ? 9 : 4;
+                            ctx.fillStyle = theme.petal(lumBuf[idx], rimBuf[idx]);
+                        }
+                        ctx.fillText(ch, x * cellW + cellW / 2, py);
+                    }
+                }
+
+                requestAnimationFrame(render);
+            }
+
+            // Pointer drag rotation
+            roseCanvas.addEventListener('pointerdown', (e) => {
+                isDragging = true;
+                lastX = e.clientX;
+                lastY = e.clientY;
+                roseCanvas.setPointerCapture(e.pointerId);
+            });
+
+            roseCanvas.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - lastX;
+                const dy = e.clientY - lastY;
+                lastX = e.clientX;
+                lastY = e.clientY;
+
+                rotY += dx * 0.008;
+                rotX = Math.max(-1.45, Math.min(0.6, rotX + dy * 0.007));
+            });
+
+            roseCanvas.addEventListener('pointerup', (e) => {
+                isDragging = false;
+                if (roseCanvas.hasPointerCapture(e.pointerId)) {
+                    roseCanvas.releasePointerCapture(e.pointerId);
+                }
+            });
+
+            // Scroll wheel zoom
+            roseCanvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                zoom = Math.max(0.55, Math.min(2.1, zoom + (e.deltaY > 0 ? -0.07 : 0.07)));
+            }, { passive: false });
+
+            // HUD Controls
+            document.getElementById('speedBtn').addEventListener('click', () => {
+                speedIdx = (speedIdx + 1) % SPEEDS.length;
+                document.getElementById('speedVal').textContent = SPEEDS[speedIdx].toFixed(1) + 'x';
+            });
+
+            document.getElementById('modeBtn').addEventListener('click', () => {
+                autoRotate = !autoRotate;
+                document.getElementById('modeVal').textContent = autoRotate ? 'АВТО' : 'ПАУЗА';
+            });
+
+            document.getElementById('charsetBtn').addEventListener('click', () => {
+                charsetIdx = (charsetIdx + 1) % CHARSETS.length;
+                document.getElementById('charsetVal').textContent = CHARSETS[charsetIdx].label;
+            });
+
+            document.getElementById('themeBtn').addEventListener('click', () => {
+                themeIdx = (themeIdx + 1) % THEMES.length;
+                const t = THEMES[themeIdx];
+                document.getElementById('themeVal').textContent = t.label;
+                ambientAura.style.background = t.aura;
+                document.body.style.background = t.bg;
+            });
+
+            document.getElementById('bloomSlider').addEventListener('input', (e) => {
+                isBlooming = false;
+                bloom = parseFloat(e.target.value);
+                targetBloom = bloom;
+            });
+
+            document.getElementById('replayBtn').addEventListener('click', () => {
+                bloom = 0.0;
+                targetBloom = 0.94;
+                isBlooming = true;
+            });
+
+            // Code panel show / hide toggle
+            const codePanelWrapper = document.getElementById('codePanelWrapper');
+            const showCodeBtn = document.getElementById('showCodeBtn');
+
+            document.getElementById('closeCodeBtn').addEventListener('click', () => {
+                isCodePanelOpen = false;
+                codePanelWrapper.classList.add('opacity-0', 'translate-y-8', 'pointer-events-none');
+                showCodeBtn.classList.remove('hidden');
+            });
+
+            showCodeBtn.addEventListener('click', () => {
+                isCodePanelOpen = true;
+                codePanelWrapper.classList.remove('opacity-0', 'translate-y-8', 'pointer-events-none');
+                showCodeBtn.classList.add('hidden');
+            });
+
+            window.addEventListener('resize', resize);
+            window.onload = function() {
+                resize();
+                lastTime = performance.now();
+                requestAnimationFrame(render);
+            };
+        })();
+    </script>
+</body>
+</html>
